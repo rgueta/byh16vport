@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Video Portero Inteligente</title>
+        <link
+            rel="stylesheet"
+            href="{{ url_for('static', filename='css/pages/index.css') }}"
+        />
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h1>🚪 Video Portero Inteligente</h1>
+                <p>Sistema de control de acceso con NFC y video</p>
+            </div>
+
+            <div class="status-bar">
+                <div class="status-item" id="doorStatus">
+                    <h3>Puerta</h3>
+                    <p>CERRADA</p>
+                </div>
+                <div class="status-item" id="cameraStatus">
+                    <h3>Cámara</h3>
+                    <p>MODO DÍA</p>
+                </div>
+                <div class="status-item" id="nfcStatus">
+                    <h3>NFC</h3>
+                    <p>ACTIVO</p>
+                </div>
+            </div>
+
+            <div class="video-container">
+                <img id="videoFeed" src="/video_feed" alt="Video en vivo" />
+            </div>
+
+            <div class="controls">
+                <button class="btn btn-primary" onclick="unlockDoor()">
+                    🔓 Abrir Puerta
+                </button>
+                <button class="btn btn-danger" onclick="lockDoor()">
+                    🔒 Cerrar Puerta
+                </button>
+                <button class="btn btn-success" onclick="refreshVideo()">
+                    🔄 Actualizar Video
+                </button>
+            </div>
+
+            <div class="nfc-management">
+                <h2>Gestión de Tags NFC</h2>
+                <div class="form-group">
+                    <label for="tagId">ID del Tag:</label>
+                    <input
+                        type="text"
+                        id="tagId"
+                        placeholder="Ingresa ID del tag NFC"
+                    />
+                </div>
+                <div class="form-group">
+                    <label for="ownerName">Nombre del Propietario:</label>
+                    <input
+                        type="text"
+                        id="ownerName"
+                        placeholder="Nombre del usuario"
+                    />
+                </div>
+                <button class="btn btn-primary" onclick="addTag()">
+                    ➕ Añadir Tag
+                </button>
+
+                <div class="tags-list" id="tagsList">
+                    <!-- Lista de tags se cargará aquí -->
+                </div>
+            </div>
+
+            <div class="access-log">
+                <h2>Historial de Accesos</h2>
+                <div id="accessLog">
+                    <!-- Historial se cargará aquí -->
+                </div>
+            </div>
+        </div>
+
+        <script>
+            // Actualizar estado del sistema
+            async function updateStatus() {
+                try {
+                    const response = await fetch("/api/status");
+                    const status = await response.json();
+
+                    // Actualizar UI
+                    const doorStatus = document.getElementById("doorStatus");
+                    const cameraStatus =
+                        document.getElementById("cameraStatus");
+
+                    if (status.door_locked) {
+                        doorStatus.innerHTML =
+                            "<h3>Puerta</h3><p>🔒 CERRADA</p>";
+                        doorStatus.className = "status-item locked";
+                    } else {
+                        doorStatus.innerHTML =
+                            "<h3>Puerta</h3><p>🔓 ABIERTA</p>";
+                        doorStatus.className = "status-item unlocked";
+                    }
+
+                    if (status.night_mode) {
+                        cameraStatus.innerHTML =
+                            "<h3>Cámara</h3><p>🌙 MODO NOCHE</p>";
+                        cameraStatus.className = "status-item night";
+                    } else {
+                        cameraStatus.innerHTML =
+                            "<h3>Cámara</h3><p>☀️ MODO DÍA</p>";
+                        cameraStatus.className = "status-item";
+                    }
+                } catch (error) {
+                    console.error("Error actualizando estado:", error);
+                }
+            }
+
+            // Control de puerta
+            async function unlockDoor() {
+                try {
+                    const response = await fetch("/api/unlock", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                        },
+                    });
+
+                    const result = await response.json();
+                    alert(result.message);
+                    updateStatus();
+                } catch (error) {
+                    console.error("Error abriendo puerta:", error);
+                    alert("Error al comunicarse con el sistema");
+                }
+            }
+
+            function lockDoor() {
+                alert(
+                    "La puerta se cierra automáticamente después de 10 segundos",
+                );
+            }
+
+            function refreshVideo() {
+                const video = document.getElementById("videoFeed");
+                video.src = "/video_feed?t=" + new Date().getTime();
+            }
+
+            // Gestión de tags NFC
+            async function loadTags() {
+                try {
+                    const response = await fetch("/api/nfc/tags");
+                    const tags = await response.json();
+
+                    const tagsList = document.getElementById("tagsList");
+                    tagsList.innerHTML = "";
+
+                    for (const [tagId, tagInfo] of Object.entries(tags)) {
+                        const tagItem = document.createElement("div");
+                        tagItem.className = "tag-item";
+                        tagItem.innerHTML = `
+                        <div>
+                            <strong>${tagInfo.owner}</strong><br>
+                            <small>ID: ${tagId}</small>
+                        </div>
+                        <button class="btn btn-danger" onclick="removeTag('${tagId}')">Eliminar</button>
+                    `;
+                        tagsList.appendChild(tagItem);
+                    }
+                } catch (error) {
+                    console.error("Error cargando tags:", error);
+                }
+            }
+
+            async function addTag() {
+                const tagId = document.getElementById("tagId").value;
+                const ownerName = document.getElementById("ownerName").value;
+
+                if (!tagId || !ownerName) {
+                    alert("Por favor completa todos los campos");
+                    return;
+                }
+
+                try {
+                    const response = await fetch("/api/nfc/tags", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({
+                            tag_id: tagId,
+                            owner_name: ownerName,
+                        }),
+                    });
+
+                    const result = await response.json();
+                    alert(result.message);
+
+                    if (result.success) {
+                        document.getElementById("tagId").value = "";
+                        document.getElementById("ownerName").value = "";
+                        loadTags();
+                    }
+                } catch (error) {
+                    console.error("Error añadiendo tag:", error);
+                    alert("Error al añadir tag");
+                }
+            }
+
+            async function removeTag(tagId) {
+                if (confirm("¿Estás seguro de eliminar este tag?")) {
+                    try {
+                        const response = await fetch(
+                            `/api/nfc/tags?tag_id=${tagId}`,
+                            {
+                                method: "DELETE",
+                            },
+                        );
+
+                        const result = await response.json();
+                        alert(result.message);
+                        loadTags();
+                    } catch (error) {
+                        console.error("Error eliminando tag:", error);
+                        alert("Error al eliminar tag");
+                    }
+                }
+            }
+
+            // Cargar historial de acceso
+            async function loadAccessLog() {
+                try {
+                    const response = await fetch("/api/nfc/log?limit=20");
+                    const log = await response.json();
+
+                    const accessLog = document.getElementById("accessLog");
+                    accessLog.innerHTML = "";
+
+                    log.reverse().forEach((entry) => {
+                        const logEntry = document.createElement("div");
+                        logEntry.className = `log-entry ${entry.access}`;
+
+                        const date = new Date(entry.timestamp).toLocaleString();
+
+                        logEntry.innerHTML = `
+                        <strong>${date}</strong><br>
+                        ${entry.access === "granted" ? "✅" : "❌"}
+                        ${entry.owner || "Desconocido"} -
+                        ${entry.access === "granted" ? "Acceso concedido" : "Acceso denegado"}
+                    `;
+
+                        accessLog.appendChild(logEntry);
+                    });
+                } catch (error) {
+                    console.error("Error cargando historial:", error);
+                }
+            }
+
+            // Inicializar
+            document.addEventListener("DOMContentLoaded", function () {
+                updateStatus();
+                loadTags();
+                loadAccessLog();
+
+                // Actualizar cada 5 segundos
+                setInterval(updateStatus, 5000);
+                setInterval(loadAccessLog, 10000);
+            });
+        </script>
+    </body>
+</html>
